@@ -4,6 +4,7 @@ import { WebGPUEngine } from '../engine/WebGPUEngine';
 import { WebGLEngine } from '../engine/WebGLEngine';
 import { WorkerWebGLEngine } from '../engine/WorkerWebGLEngine';
 import { getFractalIndex } from '../engine/fractalMappers';
+import { applyOrbitCommand, orbitShortcut, type OrbitCommand, type OrbitHome } from '../engine/orbit';
 import { logger } from '../utils/logger';
 import {
   DPR_CAP_DESKTOP, DPR_CAP_EMBEDDED, DPR_CAP_MOBILE,
@@ -22,8 +23,9 @@ export interface UseRenderEngineOptions {
   isEmbeddedBrowser: boolean;
   isMobileDevice: boolean;
   paramsRef: RefObject<FractalParams>;
+  homeOrbit: OrbitHome;
   onTelemetryUpdate: (telemetry: TelemetryData) => void;
-  onEngineReady?: () => void;
+  onEngineReady?: (state: 'rendered' | 'unavailable') => void;
   onNextSpecimen?: () => void;
   onPrevSpecimen?: () => void;
   // Predicted fractal types of the NEXT specimens (1st and 2nd ahead) — their shaders
@@ -69,6 +71,7 @@ export interface UseRenderEngineResult {
   lastMoveTimeRef: RefObject<number>;
   inertiaEnabledRef: RefObject<boolean>;
   stopRotation: () => void;
+  runOrbitCommand: (command: OrbitCommand) => void;
   toggleInertia: () => void;
   params: FractalParams | null;
 }
@@ -82,6 +85,7 @@ export function useRenderEngine(
     isEmbeddedBrowser,
     isMobileDevice,
     paramsRef,
+    homeOrbit,
     onTelemetryUpdate,
     onEngineReady,
     onNextSpecimen,
@@ -261,6 +265,8 @@ export function useRenderEngine(
       if (!isDestroyed && !firstRenderDoneRef.current) {
         logger.info('[useRenderEngine] Force-hiding loading overlay after 60s (engine never produced a first frame)');
         setIsCompiling(false);
+        setInitFailed(true);
+        onEngineReadyRef.current?.('unavailable');
       }
     }, LOADER_FORCE_HIDE_MS);
 
@@ -386,7 +392,7 @@ export function useRenderEngine(
         setInitFailed(true);
         setIsCompiling(false);
         setLoadProgress(1);
-        onEngineReadyRef.current?.();
+        onEngineReadyRef.current?.('unavailable');
       }
     }
 
@@ -400,7 +406,7 @@ export function useRenderEngine(
       setInitFailed(true);
       setIsCompiling(false);
       setLoadProgress(1);
-      onEngineReadyRef.current?.();
+      onEngineReadyRef.current?.('unavailable');
     });
 
     // Delayed resize re-check: ensures canvas buffer matches container after layout settles
@@ -668,12 +674,13 @@ export function useRenderEngine(
               // on slow GPUs where compile outlives the 500+700ms dismiss.
               if (drewFrame) {
                 firstRenderDoneRef.current = true;
+                setInitFailed(false);
                 setIsCompiling(false);
                 // First pixels are genuinely on screen → loading is truly done. This
                 // is the signal that syncs the loader lifetime to real device init.
                 logger.info('[useRenderEngine] First frame rendered — device init complete, dismissing loader');
                 setLoadProgress(1);
-                onEngineReadyRef.current?.();
+                onEngineReadyRef.current?.('rendered');
               }
             } else if (!isSwapping) {
               // Swap completed — hide overlay
@@ -845,10 +852,26 @@ export function useRenderEngine(
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [nextSpecimenTypes, activeEngineType]);
 
+  // Buttons and keyboard must restore the same view. The renderer adds these
+  // accumulated angles to the controlled values on every frame, even when paused.
+  const runOrbitCommand = useCallback((command: OrbitCommand) => {
+    velocityRef.current = { x: 0, y: 0 };
+    if (command === 'home') {
+      autoRotAccumRef.current = 0;
+      autoRotPhaseRef.current = 0;
+      autoRotateEaseRef.current = 0;
+    }
+    lastMoveTimeRef.current = performance.now() - (command === 'spin' ? AUTO_ROTATION_RESUME_DELAY : 0);
+    const update = (prev: FractalParams) => applyOrbitCommand(prev, command, homeOrbit);
+    if (commitParamsRef.current) commitParamsRef.current(update);
+    else paramsRef.current = update(paramsRef.current);
+  }, [homeOrbit, paramsRef]);
+
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const targetTag = (e.target as HTMLElement)?.tagName;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.isContentEditable) return;
       if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') return;
       // Space/Enter on a focused BUTTON belong to native button activation — firing
       // onNext here too would double-advance the feed (window handler + button click).
@@ -857,25 +880,17 @@ export function useRenderEngine(
       keysPressedRef.current.add(e.code);
 
       if (paramsRef.current.cameraMode !== 'flyThrough') {
-        if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+        const command = orbitShortcut(e);
+        const zoomCommand = command === 'closer' || command === 'farther';
+        if (command && firstRenderDoneRef.current && !(zoomCommand && paramsRef.current.cameraMode === 'goldenSpiral')) {
+          e.preventDefault();
+          runOrbitCommand(command);
+        } else if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
           e.preventDefault();
           onNextSpecimenRef.current?.();
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
           e.preventDefault();
           onPrevSpecimenRef.current?.();
-        } else if (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы') {
-          // Toggle auto-rotation start/stop (S or Russian Ы). Committed through React state
-          // (commitParams) so it PERSISTS — the previous direct paramsRef write was reverted
-          // the next time the controlled `params` prop re-synced, so stopping never stuck.
-          e.preventDefault();
-          velocityRef.current = { x: 0, y: 0 };
-          const nextAutoRotate = !paramsRef.current.autoRotate;
-          if (commitParamsRef.current) {
-            commitParamsRef.current(prev => ({ ...prev, autoRotate: nextAutoRotate }));
-          } else if (paramsRef.current) {
-            paramsRef.current = { ...paramsRef.current, autoRotate: nextAutoRotate };
-          }
-          logger.info(`[Controls] Auto-rotation ${nextAutoRotate ? 'started' : 'stopped'} (S key)`);
         } else if (e.key === 'i' || e.key === 'I' || e.key === 'ш' || e.key === 'Ш') {
           // Toggle inertia (I or Russian Ш)
           e.preventDefault();
@@ -897,22 +912,6 @@ export function useRenderEngine(
             };
           }
           logger.info(`[Controls] Render mode: ${renderStyleName} (${e.key} key)`);
-        } else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
-          // Reset camera position (R or Russian К)
-          e.preventDefault();
-          velocityRef.current = { x: 0, y: 0 };
-          if (paramsRef.current) {
-            paramsRef.current = {
-              ...paramsRef.current,
-              rotX: 0,
-              rotY: 0,
-              zoom: 2.5,
-              camPosX: 0,
-              camPosY: 0,
-              camPosZ: 0,
-            };
-          }
-          logger.info('[Controls] Camera reset (R key)');
         }
       }
 
@@ -940,7 +939,7 @@ export function useRenderEngine(
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, []);
+  }, [runOrbitCommand]);
 
   // Stop rotation function - immediately stops all rotation and inertia (persisted via
   // commitParams so a later prop re-sync cannot silently restart the auto-spin).
@@ -986,6 +985,7 @@ export function useRenderEngine(
     lastMoveTimeRef,
     inertiaEnabledRef,
     stopRotation,
+    runOrbitCommand,
     toggleInertia,
     params: paramsRef.current,
   };

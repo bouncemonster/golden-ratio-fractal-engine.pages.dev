@@ -37,6 +37,7 @@ import { goldenAudio } from './audio/goldenAudio';
 import { COLOR_PALETTES } from './palettes';
 import { PROCEDURAL_PALETTES } from './palettesProcedural';
 import { logger } from './utils/logger';
+import { DEFAULT_ORBIT, cameraDistance } from './engine/orbit';
 import { FPS_TARGET_DESKTOP, FPS_TARGET_MOBILE, AUTO_ROTATE_SPEED, GOLDEN_RATIO } from './constants';
 
 // Combine hand-crafted and procedural palettes
@@ -86,8 +87,8 @@ const IS_MOBILE = typeof window !== 'undefined' && (
 // Auto-rotation and palette rotation are DECORATIVE motion — the fractal's
 // own mathematical development (morphSpeed) IS the content, so it stays under
 // user control via the slider. Post-v6.0.0 a11y follow-through.
-const PREFERS_REDUCED_MOTION = typeof window !== 'undefined' &&
-  !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = typeof window === 'undefined'
+  ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 const INITIAL_PARAMS: FractalParams = {
   type: 'phyllotaxis',
@@ -120,10 +121,8 @@ const INITIAL_PARAMS: FractalParams = {
   morphSpeed: 0.45,
   glowIntensity: 1.1,
   detailLevel: 1.0,
-  zoom: 3.2,
-  rotX: 0.4,
-  rotY: 0.25,
-  autoRotate: !PREFERS_REDUCED_MOTION,
+  ...DEFAULT_ORBIT,
+  autoRotate: !reducedMotion?.matches,
   autoRotateSpeed: AUTO_ROTATE_SPEED,
   // Mobile: cap at 30 FPS to prevent overheating and browser crashes
   targetFps: IS_MOBILE ? FPS_TARGET_MOBILE : FPS_TARGET_DESKTOP,
@@ -177,6 +176,7 @@ export default function App() {
   const [neuroEngine] = useState(() => new NeuroAestheticsEngine());
 
   const [params, setParams] = useState<FractalParams>(INITIAL_PARAMS);
+  const [homeOrbit, setHomeOrbit] = useState(DEFAULT_ORBIT);
   const [currentSpecimen, setCurrentSpecimen] = useState<FractalSpecimen | null>(null);
   const [resonanceScore, setResonanceScore] = useState<number>(65);
   const [isEngineerMode, setIsEngineerMode] = useState<boolean>(false);
@@ -193,7 +193,7 @@ export default function App() {
   const [screenshotRequested, setScreenshotRequested] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showAtlasModal, setShowAtlasModal] = useState(false);
-  const [isEngineReady, setIsEngineReady] = useState(false);
+  const [renderState, setRenderState] = useState<'loading' | 'rendered' | 'unavailable'>('loading');
   const [loadProgress, setLoadProgress] = useState(0);
   const [showManifestModal, setShowManifestModal] = useState(false);
   const [isFirstManifestVisit, setIsFirstManifestVisit] = useState(false);
@@ -205,6 +205,16 @@ export default function App() {
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [autoExplore, setAutoExplore] = useState(true);
   const [showDebugOverlay, setShowDebugOverlay] = useState(false);
+
+  // Stop decorative motion when the OS preference changes. Only the user
+  // should restart a stopped camera, even if the preference is later lifted.
+  useEffect(() => {
+    const handleChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setParams(prev => ({ ...prev, autoRotate: false, paletteRotation: false }));
+    };
+    reducedMotion?.addEventListener?.('change', handleChange);
+    return () => reducedMotion?.removeEventListener?.('change', handleChange);
+  }, []);
 
   // Debug overlay toggle with F3 key
   useEffect(() => {
@@ -284,6 +294,8 @@ export default function App() {
       // express their signature structure in a narrow parameter regime, so override the
       // random sampler for them on this path too (mirrors breedNextSpecimen).
       const tuned = TUNED_GENOME[newType];
+      const zoom = tuned?.zoom ?? zoomOptions[zoomIdx];
+      setHomeOrbit({ ...DEFAULT_ORBIT, zoom });
 
       setParams(prev => ({
         ...prev,
@@ -300,7 +312,7 @@ export default function App() {
         // rest for variety. (hybridBlend 0 makes the shader skip the secondary layer entirely.)
         hybridBlend: styleIdx === 0 ? 0 : 0.2 + (idx % 5) * 0.10,
         tertiaryBlend: styleIdx === 0 ? 0 : 0.1 + (idx % 4) * 0.08,
-        zoom: tuned?.zoom ?? zoomOptions[zoomIdx],
+        zoom,
         iterations: tuned?.iterations ?? iterOptions[iterIdx],
         boxFold: tuned?.boxFold ?? prev.boxFold,
         sphereFold: tuned?.sphereFold ?? prev.sphereFold,
@@ -311,8 +323,8 @@ export default function App() {
         // shader's rigid breath/precession saturate at clamp(morph,0,1), this speeds ONLY
         // the genuine mathematical development, not the wobble. Varied for diversity.
         morphSpeed: [0.9, 1.15, 1.4][idx % 3],
-        paletteRotation: !PREFERS_REDUCED_MOTION,
-        autoRotate: !PREFERS_REDUCED_MOTION,
+        paletteRotation: !reducedMotion?.matches,
+        autoRotate: !reducedMotion?.matches,
       }));
     }, intervalMs); // Change every 18s (desktop) or 30s (mobile)
     return () => clearInterval(interval);
@@ -362,6 +374,8 @@ export default function App() {
   const applySpecimen = useCallback((specimen: FractalSpecimen) => {
     setAutoExplore(false); // User interaction disables auto-explore
     setCurrentSpecimen(specimen);
+    const zoom = cameraDistance(specimen.zoom);
+    setHomeOrbit({ ...DEFAULT_ORBIT, zoom });
     setResonanceScore(specimen.affinityScore ?? 65);
 
     // Suggest a varied render style based on fractal archetype — EXCEPT during the pure
@@ -394,7 +408,7 @@ export default function App() {
       phiMultiplier: specimen.phiMultiplier,
       morphSpeed: specimen.morphSpeed,
       glowIntensity: specimen.glowIntensity,
-      zoom: specimen.zoom,
+      zoom,
       renderStyle: suggestedStyle,
     }));
 
@@ -453,7 +467,7 @@ export default function App() {
           setParams(prev => ({
             ...prev,
             paletteSeed: parseInt(params.get('paletteSeed') || '0'),
-            paletteRotation: params.get('paletteRotation') === '1',
+            paletteRotation: !reducedMotion?.matches && params.get('paletteRotation') === '1',
             renderStyle: (params.get('renderStyle') as RenderStyle) || prev.renderStyle,
             cameraMode: (params.get('cameraMode') as CameraMode) || prev.cameraMode,
             camPosX: parseFloat(params.get('camX') || '0'),
@@ -687,6 +701,9 @@ export default function App() {
       {/* Fractal Canvas with WebGPU (WGSL) and WebGL2 (GLSL) */}
       <FractalCanvas
         params={params}
+        homeOrbit={homeOrbit}
+        showOrbitControls={loaderDismissed && renderState === 'rendered' && !isFeedOpen &&
+          !isEngineerMode && !showInfoModal && !showProfileModal && !showAtlasModal && !showManifestModal}
         onParamsChange={setParams}
         onTelemetryUpdate={setTelemetry}
         screenshotRequested={screenshotRequested}
@@ -695,14 +712,14 @@ export default function App() {
         onInteraction={handleInteraction}
         onNextSpecimen={handleNextSpecimen}
         onPrevSpecimen={handlePrevSpecimen}
-        onEngineReady={() => setIsEngineReady(true)}
+        onEngineReady={setRenderState}
         onLoadProgress={setLoadProgress}
         nextSpecimenTypes={nextSpecimenTypes}
         scrollMode={scrollMode}
       />
 
       {/* 3D Fractal & Hybrid Scroll Feed Stream Ribbon */}
-      {loaderDismissed && (
+      {loaderDismissed && renderState === 'rendered' && (
       <>
       <FractalScrollFeed
         currentSpecimen={currentSpecimen}
@@ -814,6 +831,11 @@ export default function App() {
         isOpen={showAtlasModal}
         onClose={() => setShowAtlasModal(false)}
         onApplyPreset={(preset) => {
+          setHomeOrbit({
+            zoom: preset.zoom ?? params.zoom,
+            rotX: preset.rotX ?? params.rotX,
+            rotY: preset.rotY ?? params.rotY,
+          });
           setParams(prev => ({
             ...prev,
             ...preset,
@@ -834,7 +856,8 @@ export default function App() {
 
       {/* Sacred Geometry Cosmic Loader */}
       <CosmicLoader
-        isReady={isEngineReady}
+        isReady={renderState !== 'loading'}
+        failed={renderState === 'unavailable'}
         progress={loadProgress}
         onFinished={handleLoaderFinished}
       />

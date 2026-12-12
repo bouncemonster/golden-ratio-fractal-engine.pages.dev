@@ -1,11 +1,15 @@
-import React, { useRef, useCallback, useEffect } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { FractalParams, FractalType, TelemetryData } from '../types/fractal';
 import { useRenderEngine } from '../hooks/useRenderEngine';
 import { userProblemLogger } from '../engine/UserProblemLogger';
 import { INERTIA_ROT_SPEED } from '../constants';
+import { cameraDistance, type OrbitHome } from '../engine/orbit';
+import { OrbitControls } from './OrbitControls';
 
 interface FractalCanvasProps {
   params: FractalParams;
+  homeOrbit: OrbitHome;
+  showOrbitControls: boolean;
   onParamsChange: (updater: (prev: FractalParams) => FractalParams) => void;
   onTelemetryUpdate: (telemetry: TelemetryData) => void;
   screenshotRequested: boolean;
@@ -14,7 +18,7 @@ interface FractalCanvasProps {
   onInteraction?: (zoomDelta: number, orbitDelta: number) => void;
   onNextSpecimen?: () => void;
   onPrevSpecimen?: () => void;
-  onEngineReady?: () => void;
+  onEngineReady?: (state: 'rendered' | 'unavailable') => void;
   onLoadProgress?: (progress: number) => void;
   // Predicted next specimen types (1st and 2nd ahead) — their shaders are background-
   // prefetched in parallel by the engine while the user views the current fractal,
@@ -25,6 +29,8 @@ interface FractalCanvasProps {
 
 export const FractalCanvas: React.FC<FractalCanvasProps> = ({
   params,
+  homeOrbit,
+  showOrbitControls,
   onParamsChange,
   onTelemetryUpdate,
   screenshotRequested,
@@ -67,6 +73,7 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
     isEmbeddedBrowser,
     isMobileDevice,
     paramsRef,
+    homeOrbit,
     onTelemetryUpdate,
     onEngineReady,
     onNextSpecimen,
@@ -78,7 +85,7 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
     onScreenshotCaptured,
   });
 
-  const { canvasRef, canvasKey, isDraggingRef, velocityRef, lastMousePosRef, lastInteractionReportTimeRef, lastMoveTimeRef, activeEngineType, isCompiling, shaderCompilePct, initFailed, loadProgress, stopRotation, toggleInertia, inertiaEnabledRef } = engine;
+  const { canvasRef, canvasKey, isDraggingRef, velocityRef, lastMousePosRef, lastInteractionReportTimeRef, lastMoveTimeRef, activeEngineType, isCompiling, shaderCompilePct, initFailed, loadProgress, runOrbitCommand } = engine;
 
   // Surface REAL loading progress (device init + shader compile + first frame) so
   // the top-level loader can sync its animation to actual initialization time.
@@ -135,7 +142,7 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
       onInteraction?.(Math.abs(e.deltaY) * 0.015, 0);
       onParamsChange(prev => ({
         ...prev,
-        zoom: Math.max(0.01, Math.min(100.0, prev.zoom * zoomFactor)),
+        zoom: cameraDistance(prev.zoom * zoomFactor),
       }));
     };
     canvas.addEventListener('wheel', wheelHandler, { passive: false, capture: true });
@@ -166,7 +173,7 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
           onInteraction?.(Math.abs(touchDistanceRef.current - dist) * 0.04, 0);
           onParamsChange(prev => ({
             ...prev,
-            zoom: Math.max(0.01, Math.min(100.0, prev.zoom * touchFactor)),
+            zoom: cameraDistance(prev.zoom * touchFactor),
           }));
         }
         touchDistanceRef.current = dist;
@@ -270,19 +277,16 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
       {/* Clear user-facing message when no GPU backend could initialize (silent failure,
           not caught by the React error boundary) — instead of a blank black canvas. */}
       {initFailed && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-neutral-950 text-neutral-100 p-8 text-center">
-          <h2 className="text-xl font-semibold mb-3">3D rendering unavailable</h2>
-          <p className="text-neutral-400 max-w-md mb-2">
-            This app needs WebGL2 or WebGPU, which could not be started on this device or browser.
+        <div id="renderer-unavailable" role="alert" className="absolute inset-0 z-20 flex cursor-default flex-col items-center justify-center bg-canvas text-ink p-6 text-center">
+          <h2 className="text-xl font-semibold mb-3">Не удалось показать фрактал</h2>
+          <p className="text-neutral-300 text-sm max-w-sm mb-6">
+            Для 3D нужен WebGL2 или WebGPU. Проверьте аппаратное ускорение в браузере или откройте страницу на другом устройстве.
           </p>
-          <p className="text-neutral-500 text-sm max-w-md mb-6">
-            Try updating your browser, enabling hardware acceleration, or using a different GPU.
-          </p>
-          <button
+          <button type="button"
             onClick={() => window.location.reload()}
-            className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-medium transition-colors"
+            className="px-5 py-3 bg-brand hover:bg-brand-bright text-surface-deep rounded-xl text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-warm"
           >
-            Retry
+            Повторить запуск
           </button>
         </div>
       )}
@@ -322,13 +326,19 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
         id="fractal-canvas"
         className="w-full h-full block touch-none"
         role="img"
-        aria-label={`3D фрактал: ${params.type} (WebGL2/WebGPU raymarcher)`}
+        aria-hidden={initFailed}
+        aria-label={`3D-фрактал ${params.type}, ${activeEngineType === 'webgpu' ? 'WebGPU' : 'WebGL2'}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onTouchEnd={handleTouchEnd}
       />
+      {showOrbitControls && !initFailed && !params.probeActive &&
+        (params.cameraMode === 'orbit' || params.cameraMode === 'kelvinInvert') && (
+        <OrbitControls zoom={params.zoom} homeZoom={homeOrbit.zoom} autoRotate={params.autoRotate}
+          onCommand={runOrbitCommand} />
+      )}
     </div>
   );
 };

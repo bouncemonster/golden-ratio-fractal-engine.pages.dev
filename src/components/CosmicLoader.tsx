@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 
 interface CosmicLoaderProps {
   isReady: boolean;
+  failed?: boolean;
   /** Real loading progress 0-1 from device init + shader compile + first frame. */
   progress?: number;
   onFinished?: () => void;
@@ -27,7 +28,7 @@ function stageIndex(progress: number, isReady: boolean): number {
   return 0;
 }
 
-export const CosmicLoader: React.FC<CosmicLoaderProps> = ({ isReady, progress = 0, onFinished }) => {
+export const CosmicLoader: React.FC<CosmicLoaderProps> = ({ isReady, failed, progress = 0, onFinished }) => {
   const [fadingOut, setFadingOut] = useState(false);
   const [hidden, setHidden] = useState(false);
 
@@ -173,13 +174,12 @@ export const CosmicLoader: React.FC<CosmicLoaderProps> = ({ isReady, progress = 
         </div>
 
         <p className="text-xs text-amber-300/80 font-mono tracking-wide text-center h-5 transition-all">
-          {PHASES[stageIndex(progress, isReady)]}
+          {failed ? 'Не удалось запустить 3D' : PHASES[stageIndex(progress, isReady)]}
         </p>
       </div>
 
-      {/* Quiet Geometric Harmony Watermark */}
-      <div className="absolute bottom-5 text-micro text-amber-500/35 font-mono tracking-widest uppercase">
-        WebGPU & WebGL2 • 60–250 FPS • Нейроэстетика
+      <div className="safe-b absolute bottom-5 px-4 text-xs text-neutral-300 text-center [@media(max-height:500px)]:hidden">
+        Поверните фрактал перетаскиванием. Кнопки − и + меняют масштаб.
       </div>
     </div>
   );

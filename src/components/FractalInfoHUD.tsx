@@ -308,7 +308,7 @@ export const FractalInfoHUD: React.FC<FractalInfoHUDProps> = ({
       {isInteracting && (
         <div 
           id="interaction-feedback-chip"
-          className="safe-t absolute top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3 py-1 rounded-full bg-neutral-950/80 backdrop-blur-md border border-neutral-800 text-nano text-neutral-300 flex items-center gap-1.5 transition-all duration-300 hidden sm:flex"
+          className="safe-t absolute top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3 py-1 rounded-full bg-neutral-950/80 backdrop-blur-md border border-neutral-800 text-nano text-neutral-300 items-center gap-1.5 transition-all duration-300 hidden lg:flex"
         >
           <Compass className="w-3 h-3 text-amber-400 animate-spin" style={{ animationDuration: '4s' }} />
           <span>
