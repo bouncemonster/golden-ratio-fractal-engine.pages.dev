@@ -3,7 +3,7 @@ import { FractalParams, FractalType, TelemetryData } from '../types/fractal';
 import { useRenderEngine } from '../hooks/useRenderEngine';
 import { userProblemLogger } from '../engine/UserProblemLogger';
 import { INERTIA_ROT_SPEED } from '../constants';
-import { cameraDistance, type OrbitHome } from '../engine/orbit';
+import { cameraDistance, hasOrbitControls, type OrbitHome } from '../engine/orbit';
 import { OrbitControls } from './OrbitControls';
 
 interface FractalCanvasProps {
@@ -74,6 +74,7 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
     isMobileDevice,
     paramsRef,
     homeOrbit,
+    cameraInteractive: showOrbitControls && !params.probeActive,
     onTelemetryUpdate,
     onEngineReady,
     onNextSpecimen,
@@ -334,8 +335,7 @@ export const FractalCanvas: React.FC<FractalCanvasProps> = ({
         onPointerCancel={handlePointerUp}
         onTouchEnd={handleTouchEnd}
       />
-      {showOrbitControls && !initFailed && !params.probeActive &&
-        (params.cameraMode === 'orbit' || params.cameraMode === 'kelvinInvert') && (
+      {engine.cameraEnabled && hasOrbitControls(params.cameraMode) && (
         <OrbitControls zoom={params.zoom} homeZoom={homeOrbit.zoom} autoRotate={params.autoRotate}
           onCommand={runOrbitCommand} />
       )}

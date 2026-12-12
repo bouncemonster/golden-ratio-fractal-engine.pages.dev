@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, RefObject } from 'react';
-import { FractalParams, FractalType, TelemetryData, RenderStyle, CameraMode } from '../types/fractal';
+import { FractalParams, FractalType, TelemetryData, RenderStyle } from '../types/fractal';
 import { WebGPUEngine } from '../engine/WebGPUEngine';
 import { WebGLEngine } from '../engine/WebGLEngine';
 import { WorkerWebGLEngine } from '../engine/WorkerWebGLEngine';
@@ -24,6 +24,7 @@ export interface UseRenderEngineOptions {
   isMobileDevice: boolean;
   paramsRef: RefObject<FractalParams>;
   homeOrbit: OrbitHome;
+  cameraInteractive: boolean;
   onTelemetryUpdate: (telemetry: TelemetryData) => void;
   onEngineReady?: (state: 'rendered' | 'unavailable') => void;
   onNextSpecimen?: () => void;
@@ -72,6 +73,7 @@ export interface UseRenderEngineResult {
   inertiaEnabledRef: RefObject<boolean>;
   stopRotation: () => void;
   runOrbitCommand: (command: OrbitCommand) => void;
+  cameraEnabled: boolean;
   toggleInertia: () => void;
   params: FractalParams | null;
 }
@@ -86,6 +88,7 @@ export function useRenderEngine(
     isMobileDevice,
     paramsRef,
     homeOrbit,
+    cameraInteractive,
     onTelemetryUpdate,
     onEngineReady,
     onNextSpecimen,
@@ -867,8 +870,11 @@ export function useRenderEngine(
     else paramsRef.current = update(paramsRef.current);
   }, [homeOrbit, paramsRef]);
 
+  const cameraEnabled = cameraInteractive && isEngineReady && !isCompiling && !initFailed;
+
   // Keyboard navigation
   useEffect(() => {
+    if (!cameraEnabled) keysPressedRef.current.clear();
     const handleKeyDown = (e: KeyboardEvent) => {
       const targetTag = (e.target as HTMLElement)?.tagName;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.isContentEditable) return;
@@ -877,15 +883,17 @@ export function useRenderEngine(
       // onNext here too would double-advance the feed (window handler + button click).
       if (targetTag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
       if (e.repeat) return;
-      keysPressedRef.current.add(e.code);
+      if (cameraEnabled) keysPressedRef.current.add(e.code);
+
+      const command = orbitShortcut(e, cameraEnabled, paramsRef.current.cameraMode);
+      if (command) {
+        e.preventDefault();
+        runOrbitCommand(command);
+        return;
+      }
 
       if (paramsRef.current.cameraMode !== 'flyThrough') {
-        const command = orbitShortcut(e);
-        const zoomCommand = command === 'closer' || command === 'farther';
-        if (command && firstRenderDoneRef.current && !(zoomCommand && paramsRef.current.cameraMode === 'goldenSpiral')) {
-          e.preventDefault();
-          runOrbitCommand(command);
-        } else if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+        if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
           e.preventDefault();
           onNextSpecimenRef.current?.();
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
@@ -914,19 +922,6 @@ export function useRenderEngine(
           logger.info(`[Controls] Render mode: ${renderStyleName} (${e.key} key)`);
         }
       }
-
-      // F-key toggle works in ALL camera modes (was trapped inside !== 'flyThrough' guard)
-      if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') {
-        e.preventDefault();
-        if (paramsRef.current) {
-          const newMode: CameraMode = paramsRef.current.cameraMode === 'flyThrough' ? 'orbit' : 'flyThrough';
-          paramsRef.current = {
-            ...paramsRef.current,
-            cameraMode: newMode,
-          };
-          logger.info(`[Controls] Camera mode: ${newMode} (F key)`);
-        }
-      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -939,7 +934,7 @@ export function useRenderEngine(
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [runOrbitCommand]);
+  }, [cameraEnabled, runOrbitCommand]);
 
   // Stop rotation function - immediately stops all rotation and inertia (persisted via
   // commitParams so a later prop re-sync cannot silently restart the auto-spin).
@@ -986,6 +981,7 @@ export function useRenderEngine(
     inertiaEnabledRef,
     stopRotation,
     runOrbitCommand,
+    cameraEnabled,
     toggleInertia,
     params: paramsRef.current,
   };

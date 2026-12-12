@@ -702,7 +702,7 @@ export default function App() {
       <FractalCanvas
         params={params}
         homeOrbit={homeOrbit}
-        showOrbitControls={loaderDismissed && renderState === 'rendered' && !isFeedOpen &&
+        showOrbitControls={loaderDismissed && renderState === 'rendered' && !isFeedOpen && !showDebugOverlay &&
           !isEngineerMode && !showInfoModal && !showProfileModal && !showAtlasModal && !showManifestModal}
         onParamsChange={setParams}
         onTelemetryUpdate={setTelemetry}
