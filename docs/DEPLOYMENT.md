@@ -138,30 +138,15 @@ wrangler pages deploy dist
 npm run deploy:cf
 ```
 
-### Custom Domain
-1. Pages project → Custom domains
-2. Add domain: **`fractal.simundis.com`** — **not verified as a Pages custom domain.** The name lives in the
-   Simundis Cloudflare zone and answered **HTTP 530 (Cloudflare error 1033: no connected tunnel for that
-   hostname)** on 2026-10-12, and it is absent from the Simundis tunnel ingress
-   (`simundis-backend/config/cloudflared/config.yml`). Historical notes (`docs/CHANGELOG.md`, `memory/`) call it
-   the flagship because it was served by a named tunnel running from a private machine, which is not a Pages
-   route and not something this repository controls. Do not follow these steps as if the domain were live.
-3. Update DNS:
-   ```
-   Type: CNAME
-   Name: fractals
-   Target: your-project.pages.dev
-   ```
+### Public addresses
 
-### Second published surface (owned by another repository)
+Verify the [Pages deployment](https://golden-ratio-fractal-engine.pages.dev/) after an approved release. Confirm the deployment revision in Pages and exercise the renderer in a browser. HTTP 200 alone establishes only that the page responds.
 
-`https://swype-imagine.moonsugar.space/` serves the output of this same `npm run build`, pinned to revision
-`1dbbfd5` and published on 2026-10-12 by the sibling `moonsugar.space` repository — the pin is named in its
-`apps.lock.json`. Both URLs answered **HTTP 200** at the 2026-10-12 check, alongside the Pages deployment.
-This surface is **not** deployed from this guide: no credential, DNS record or release step here creates,
-republishes or rolls it back, and a commit or push in this repository does not move it. The injected brand
-bridge and the dismissible disclosure banner are added by that repository, not by this source. Ownership
-breakdown: `.github/README.md` → *Hosted builds*; behaviour boundary: `ARCHITECTURE.md` → *Deployment*.
+The historical `fractal.simundis.com` alias was retired on 15 December 2026. Leave the Simundis DNS zone unchanged when releasing this project.
+
+### Moonsugar explainer
+
+[Swype Imagine](https://swype-imagine.moonsugar.space/) is a separate publication of the renderer. The studio owns its pinned source revision, branding, disclosure banner and rollback process. Its release follows `apps.lock.json` in the Moonsugar repository. See [Hosted builds](../.github/README.md#hosted-builds) for the two release owners.
 
 ### Cloudflare Configuration
 `wrangler.toml` (this project's file is exactly 3 lines — there is no `[headers]` block):

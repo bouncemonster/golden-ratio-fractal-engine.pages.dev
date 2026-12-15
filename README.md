@@ -21,8 +21,8 @@ fractals, adaptive quality, and ten render styles. Ships always-on at Cloudflare
 personalization engine that learns from interaction.
 
 🌐 **Live demo**: https://golden-ratio-fractal-engine.pages.dev/  ·  **Explainer build**: https://swype-imagine.moonsugar.space/
-_(The historical flagship alias `https://fractal.simundis.com/` answered **HTTP 530 / Cloudflare error 1033** when last
-checked on 2026-10-12 — do not present it as a working link. Owners and exact check dates: [`.github/README.md` → Hosted builds](.github/README.md#hosted-builds).)_
+The former alias `fractal.simundis.com` was retired on 15 December 2026. See [Hosted builds](.github/README.md#hosted-builds) for the current addresses and release owners.
+
 📚 **Docs**: [`docs/`](./docs) · [`DESIGN.md`](./DESIGN.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`CHANGELOG.md`](./docs/CHANGELOG.md)
 
 ---
@@ -79,9 +79,9 @@ npm run lint           # TypeScript type check
 
 ## 🌐 Опубликованные сборки
 
-- **[swype-imagine.moonsugar.space](https://swype-imagine.moonsugar.space/)** — сборка этого репозитория на ревизии `1dbbfd5`, опубликована соседним репозиторием `moonsugar.space`; хостинг, DNS и выпуск принадлежат ему, пуш сюда не перепубликует поддомен.
+- **[swype-imagine.moonsugar.space](https://swype-imagine.moonsugar.space/)** — демонстрационная сборка студии. Команда Moonsugar выбирает версию в `apps.lock.json` и публикует её отдельно.
 - **[golden-ratio-fractal-engine.pages.dev](https://golden-ratio-fractal-engine.pages.dev/)** — Cloudflare Pages, `npm run deploy:cf`.
-- `fractal.simundis.com` на 2026-10-12 отвечает **HTTP 530** (ошибка Cloudflare 1033): имя в зоне Simundis, тюнель которого не подключён. Не выдавайте его за рабочую ссылку.
+- Старый адрес `fractal.simundis.com` выведен из эксплуатации 15 декабря 2026 года.
 
 Таблица владельцев и точная дата проверки — в [.github/README.md](.github/README.md#hosted-builds).
 
@@ -187,8 +187,7 @@ src/
 - **Frontend**: React 19 + TypeScript 5.8 (strict) + Vite ^6.2.3
 - **Styling**: Tailwind CSS v4 (oklch tokens; brand aliases in `src/index.css`)
 - **Rendering**: GLSL ES 3.0 (WebGL2) / WGSL (WebGPU)
-- **Deploy**: Cloudflare Pages via Wrangler; `fractal.simundis.com` is a hostname in the Simundis zone routed
-  through a named tunnel whose connector runs on a private machine (HTTP 530 / Cloudflare 1033 on 2026-10-12)
+- **Deployment** uses Cloudflare Pages through Wrangler. The [Moonsugar demo](https://swype-imagine.moonsugar.space/) has a separate release process.
 - **Build**: Bun/npm
 - **Testing**: Playwright + custom harness — 718 unit + 1875 integration + 477 headless assertions
 - **CI**: GitHub Actions (`.github/workflows/ci.yml`): typecheck → build → unit trio → autotest → mobile design audit

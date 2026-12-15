@@ -86,26 +86,16 @@ Use the preview address printed by Vite. A local preview is not a Cloudflare dep
 
 ## Hosted builds
 
-Three published surfaces exist. They are different owners and must not be conflated; every status below
-is a single measurement taken over public HTTPS on 2026-10-12, not an uptime claim.
+Two public builds answered HTTPS GET requests with HTTP 200 on 15 December 2026. This check covers reachability. Renderer behaviour and the deployed revision need separate verification.
 
-| Surface | Owner | State on 2026-10-12 |
-| --- | --- | --- |
-| [`swype-imagine.moonsugar.space`](https://swype-imagine.moonsugar.space/) | sibling **`moonsugar.space`** repository ("Layer B" apps lane) | HTTP 200; serves this repository's `npm run build` output pinned to revision `1dbbfd5` |
-| [`golden-ratio-fractal-engine.pages.dev`](https://golden-ratio-fractal-engine.pages.dev/) | this repository, Cloudflare Pages (`npm run deploy:cf`) | HTTP 200 |
-| `fractal.simundis.com` | hostname in the **Simundis** Cloudflare zone, served by a named tunnel from a private machine | HTTP 530 (Cloudflare error 1033): proxied record with no connected tunnel for that hostname |
+| Address | Release owner |
+| --- | --- |
+| [Cloudflare Pages](https://golden-ratio-fractal-engine.pages.dev/) | This repository publishes the `dist` directory with `npm run deploy:cf`. |
+| [Moonsugar explainer](https://swype-imagine.moonsugar.space/) | The studio selects a source revision in `apps.lock.json` in its own repository and publishes it separately. |
 
-The historical prose in `docs/CHANGELOG.md` and `memory/2026-09-23.md` calls `fractal.simundis.com` the
-flagship production alias. That is retained as history, not as a current fact: the alias depended on a
-personal-machine connector, and it did not answer when checked. Do not present it as a working link until
-it is re-verified.
+The Moonsugar build includes the studio link and a dismissible explanation of the demo. A commit here leaves that build unchanged.
 
-About the Moonsugar subdomain: hosting, DNS, ingress and the release lane live in that other repository,
-whose `apps.lock.json` names the pinned revision. A commit or push here does **not** republish it, and no
-production write is authorized by work in this tree. The published page also carries two elements that are
-not in this source — a brand-bridge link to `moonsugar.space` and a dismissible disclosure bar stating that
-the subdomain explains the project rather than certifies a finished hosted service. Neither restyles the
-application; everything else is the built artifact.
+The former alias `fractal.simundis.com` was retired on 15 December 2026. Earlier references in the changelog and project history describe its previous use. Use one of the two links above for visitors.
 
 ## Verify and hand off
 
